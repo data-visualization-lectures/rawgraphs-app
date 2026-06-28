@@ -1,11 +1,10 @@
 [build]
-  command = "yarn build"
+  command = "CI=false yarn build"
   publish = "build"
 
 [build.environment]
   NODE_VERSION = "20"
   NODE_OPTIONS = "--openssl-legacy-provider"
-  YARN_FLAGS = "--ignore-engines"
 
 
 [[redirects]]

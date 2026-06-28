@@ -6,12 +6,14 @@ import React, {
   useState,
 } from 'react'
 import { Row, Col } from 'react-bootstrap'
+import { useTranslation } from 'react-i18next'
 import map from 'lodash/map'
 import { HTML5Backend } from 'react-dnd-html5-backend'
 import { DndProvider } from 'react-dnd'
 import ColumnCard from './ColumnCard'
 import ChartDimensionCard from './ChartDimensionCard'
 import get from 'lodash/get'
+import keyBy from 'lodash/keyBy'
 import uniqueId from 'lodash/uniqueId'
 import arrayInsert from 'array-insert'
 import { getDefaultDimensionAggregation } from '@rawgraphs/rawgraphs-core'
@@ -62,8 +64,11 @@ function handleReplaceLocalMapping(
     value: moveFn(prevToMapping.value ?? [], toIndex, removedItem.value),
   }
 
-  const dimension = dimensions[toDimension]
-  if (dimensions.aggregation) {
+  const dimensionsById = Array.isArray(dimensions)
+    ? keyBy(dimensions, 'id')
+    : dimensions
+  const dimension = dimensionsById[toDimension]
+  if (dimension?.aggregation) {
     let newAggregation
     if (removedItem.aggregation) {
       newAggregation = removedItem.aggregation
@@ -90,17 +95,16 @@ function handleReplaceLocalMapping(
 }
 
 function DataMapping({ dataTypes, dimensions, mapping, setMapping }, ref) {
-  const [localMappding, setLocalMapping] = useState(mapping)
+  const { t } = useTranslation()
+  const [localMapping, setLocalMapping] = useState(mapping)
 
   const updateMapping = useCallback(
     (dimension, mappingConf, isLocal) => {
-      // Local
       setLocalMapping((prev) => ({
         ...prev,
         [dimension]: mappingConf,
       }))
       if (!isLocal) {
-        // Gloab mapping
         setMapping((prev) => ({
           ...prev,
           [dimension]: mappingConf,
@@ -153,20 +157,14 @@ function DataMapping({ dataTypes, dimensions, mapping, setMapping }, ref) {
     setDraggingId(null)
   }, [mapping])
 
-  // const commitLocalMapping = useCallback(() => {
-  //   console.log('COMMIT!', localMappding)
-  //   setMapping(localMappding)
-  //   setDraggingId(null)
-  // }, [localMappding, setMapping])
   const commitLocalMapping = () => {
-    // setMapping()
     setMapping(lastMapping.current)
     setDraggingId(null)
   }
 
   const lastMapping = useRef()
   useEffect(() => {
-    lastMapping.current = localMappding
+    lastMapping.current = localMapping
   })
 
   useImperativeHandle(ref, () => ({
@@ -179,7 +177,7 @@ function DataMapping({ dataTypes, dimensions, mapping, setMapping }, ref) {
     <DndProvider backend={HTML5Backend}>
       <Row>
         <Col xs={3}>
-          <h5 className="text-uppercase">ディメンション</h5>
+          <h5 className="text-uppercase">{t('dataMapping.dataVariables')}</h5>
           {map(dataTypes, (dataType, columnName) => {
             return (
               <ColumnCard
@@ -193,7 +191,7 @@ function DataMapping({ dataTypes, dimensions, mapping, setMapping }, ref) {
           })}
         </Col>
         <Col>
-          <h5 className="text-uppercase">チャート変数</h5>
+          <h5 className="text-uppercase">{t('dataMapping.chartVariables')}</h5>
           <Row
             className="sticky-top"
             style={{ top: 'calc(var(--header-height) + 16px)' }}
@@ -204,8 +202,7 @@ function DataMapping({ dataTypes, dimensions, mapping, setMapping }, ref) {
                   key={d.id}
                   dimension={d}
                   dataTypes={dataTypes}
-                  // mapping={mapping[d.id] || {}}
-                  mapping={localMappding[d.id] || {}}
+                  mapping={localMapping[d.id] || {}}
                   setMapping={(mappingConf, isLocal = false) =>
                     updateMapping(d.id, mappingConf, isLocal)
                   }
@@ -214,7 +211,6 @@ function DataMapping({ dataTypes, dimensions, mapping, setMapping }, ref) {
                   draggingId={draggingId}
                   setDraggingId={setDraggingId}
                   replaceDimension={replaceDimension}
-                  localMappding={localMappding}
                 />
               )
             })}

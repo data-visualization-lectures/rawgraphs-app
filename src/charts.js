@@ -32,6 +32,9 @@ import {
   voronoitreemap,
 } from '@rawgraphs/rawgraphs-charts'
 import { calendarHeatmap } from '@rawgraphs/rawgraphs-calendar-heatmap'
+import histogram from './custom_charts/histogram'
+import mosaic from './custom_charts/mosaic'
+import spiral from './custom_charts/spiral'
 
 // New charts, not included into first release.
 // Comment at necessity.
@@ -46,6 +49,9 @@ let charts = [
   bubblechart,
   bumpchart,
   calendarHeatmap,
+  histogram,
+  mosaic,
+  spiral,
   chorddiagram,
   circlepacking,
   circularDendrogram,
@@ -103,22 +109,129 @@ const chartDescriptions = {
   'rawgraphs.chorddiagram': '項目間の相互関係を円環状に配置し、紐（コード）で結んで関係の強さを表すチャートです。項目は円周上に配置され、項目間のつながりは円の中を通る曲線で表されます。紐の太さが関係の強さや量を表しており、複雑なネットワーク関係をコンパクトに可視化するのに適しています。',
   'rawgraphs.piechart': '全体に対する各部分の割合を扇形の面積で表すチャートです。円全体を100%とし、各項目の構成比率を扇形の中心角の大きさで表現します。カテゴリーごとのシェアや比率を一目で比較するのに最も一般的なグラフです。',
   'rawgraphs.voronoitreemap': 'ツリー構造のあるデータを、多角形の領域分割（ボロノイ分割）で表すチャートです。通常のツリーマップのような四角形ではなく、有機的な形の多角形で領域を分割し、その面積で値の大きさを表します。階層構造を持ちながらも、より柔軟で自然な見た目の分割表現が可能です。',
-  'rawgraphs.calendarheatmap': 'カレンダーの日付に合わせてデータを色の濃淡で表示するチャートです。1年間全体を見渡して、特定の時期や曜日による傾向やパターン（シーズナリティ）を見つけるのに適しています。GitHubのコントリビューショングラフのように、日々の活動量などを可視化時によく使われます。'
+  'rawgraphs.calendarheatmap': 'カレンダーの日付に合わせてデータを色の濃淡で表示するチャートです。1年間全体を見渡して、特定の時期や曜日による傾向やパターン（シーズナリティ）を見つけるのに適しています。GitHubのコントリビューショングラフのように、日々の活動量などを可視化時によく使われます。',
+  'rawgraphs.histogram': 'データの分布（度数分布）を棒グラフで表すチャートです。連続する数値を一定の範囲（ビン）に区切り、各範囲に含まれるデータの個数を棒の高さで示します。データのばらつきや偏り、集中している値の範囲などが一目でわかります。',
+  'rawgraphs.mosaic': 'メッコ・チャート（マリメッコ・チャートもしくはモザイク・プロット）は、カテゴリのデータを2次元の面積で可視化するグラフです。列（カラム）の幅はカテゴリ全体の合計値を表し、各セグメントの高さはそのカテゴリ内での割合（構成比）を表します。全体の中での各要素の規模感と構成比を同時に把握するのに適しています。',
+  'rawgraphs.spiral': '時系列データを極座標系にプロットするチャートです。中心からの角度が時間（月など）を、中心からの距離（半径）が値の大きさを表します。気温の変化など、周期的なデータの推移や上昇トレンドを視覚的に捉えるのに適しています。',
 }
 
-// チャートの説明文のみを日本語に上書き（名前は変更しない）
-charts = charts.map(chart => {
-  const description = chartDescriptions[chart.metadata.id]
-  if (description) {
-    return {
-      ...chart,
-      metadata: {
-        ...chart.metadata,
-        description: description
+const chartNameOverrides = {
+  'rawgraphs.alluvialdiagram': '沖積図',
+  'rawgraphs.arcdiagram': 'アーク・ダイアグラム',
+  'rawgraphs.barchart': '棒グラフ',
+  'rawgraphs.barchartmultiset': '集合棒グラフ',
+  'rawgraphs.barchartstacked': '積み上げ棒グラフ',
+  'rawgraphs.beeswarm': 'ビースウォーム',
+  'rawgraphs.boxplot': '箱ひげ図',
+  'rawgraphs.bubblechart': 'バブル・チャート',
+  'rawgraphs.bumpchart': 'バンプ・チャート',
+  'rawgraphs.calendarheatmap': 'カレンダー・ヒートマップ',
+  'rawgraphs.chorddiagram': 'コード・ダイアグラム',
+  'rawgraphs.circlepacking': 'サークル・パッキング',
+  'rawgraphs.circulardendrogram': '円形デンドログラム',
+  'rawgraphs.contourplot': '等高線図',
+  'rawgraphs.convexhull': '凸包',
+  'rawgraphs.dendrogram': 'デンドログラム',
+  'rawgraphs.ganttChart': 'ガント・チャート',
+  'rawgraphs.hexagonalbinning': '六角形ビニング',
+  'rawgraphs.horizongraph': 'ホライズン・グラフ',
+  'rawgraphs.linechart': '折れ線グラフ',
+  'rawgraphs.lineardendrogram': '線形デンドログラム',
+  'rawgraphs.matrixplot': 'マトリックス・プロット',
+  'rawgraphs.parallelcoordinates': '平行座標プロット',
+  'rawgraphs.piechart': '円グラフ',
+  'rawgraphs.radarchart': 'レーダー・チャート',
+  'rawgraphs.sankeydiagram': 'サンキー・ダイアグラム',
+  'rawgraphs.slopechart': 'スロープ・チャート',
+  'rawgraphs.streamgraph': 'ストリームグラフ',
+  'rawgraphs.sunburst': 'サンバースト',
+  'rawgraphs.treemap': 'ツリーマップ',
+  'rawgraphs.violinplot': 'バイオリン・プロット',
+  'rawgraphs.voronoidiagram': 'ボロノイ・ダイアグラム',
+  'rawgraphs.voronoitreemap': 'ボロノイ・ツリーマップ',
+  'rawgraphs.histogram': 'ヒストグラム',
+  'rawgraphs.mosaic': 'メッコ・チャート',
+  'rawgraphs.spiral': 'スパイラル・チャート',
+}
+
+// チャート変数の日本語翻訳定義
+const dimensionTranslations = {
+  'x': 'X軸',
+  'y': 'Y軸',
+  'xValue': 'X軸（xValue）',
+  'size': 'サイズ (大きさ)',
+  'color': '色',
+  'label': 'ラベル',
+  'series': 'シリーズ (系列)',
+  'bars': 'バー (Bars)',
+  'stacks': 'X軸 (Stacks)',
+  'steps': 'ステップ (Steps)',
+  'arcs': 'アーク (Arcs)',
+  'lines': 'ライン (Lines)',
+  'streams': 'ストリーム (Streams)',
+  'hierarchy': '階層 (Hierarchy)',
+  'source': 'ソース (始点)',
+  'target': 'ターゲット (終点)',
+  'date': '日付',
+  'startDate': '開始日',
+  'endDate': '終了日',
+  'groups': 'グループ',
+  'connectedBy': '接続キー（connectedBy）',
+  'value': '値',
+  'weight': '重み',
+  'dimensions': '次元 (Dimensions)',
+  'axes': '軸 (Axes)',
+  'sets': 'セット (Sets)',
+  'column': '列 (Column)',
+  'row': '行 (Row)',
+}
+
+// 日本語環境の場合にチャートメタデータをローカライズする関数
+export function localizeCharts(chartsArray, language) {
+  if (!language || !language.startsWith('ja')) {
+    return chartsArray
+  }
+
+  return chartsArray.map(chart => {
+    let newChart = { ...chart }
+
+    const description = chartDescriptions[chart.metadata.id]
+    if (description) {
+      newChart = {
+        ...newChart,
+        metadata: { ...newChart.metadata, description }
       }
     }
-  }
-  return chart
-})
+
+    const nameOverride = chartNameOverrides[chart.metadata.id]
+    if (nameOverride) {
+      newChart = {
+        ...newChart,
+        metadata: { ...newChart.metadata, displayName: nameOverride }
+      }
+    }
+
+    if (newChart.dimensions) {
+      newChart = {
+        ...newChart,
+        dimensions: newChart.dimensions.map(dim => {
+          if (chart.metadata.id === 'rawgraphs.beeswarm' && dim.id === 'series') {
+            return { ...dim, name: 'グループ (Groups)' }
+          }
+          if (chart.metadata.id === 'rawgraphs.linechart' && dim.id === 'lines') {
+            return { ...dim, name: 'ファセット分割 (Facets)' }
+          }
+          const trans = dimensionTranslations[dim.id]
+          if (trans) {
+            return { ...dim, name: trans }
+          }
+          return dim
+        })
+      }
+    }
+
+    return newChart
+  })
+}
 
 export default charts

@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import InilineColorPicker from '../../InlineColorPicker'
 import ColorSchemesDropDown from './ColorSchemesDropDown'
 import { Row, Col, Dropdown } from 'react-bootstrap'
 import { ResetBtn, InvertBtn, LockBtn } from './ColorScaleUtils'
-import { SCALES_LABELS } from '../../../constants'
+import { SCALES_KEYS } from '../../../constants'
 import get from 'lodash/get'
 import keyBy from 'lodash/keyBy'
 import {
@@ -52,6 +53,7 @@ const ChartOptionColorScale = ({
   ...props
 }) => {
 
+  const { t } = useTranslation()
   // here we leverage injection of the __loaded prop in the color scale, see App.js
   const initialValue = useRef(!!value.__loaded)
   
@@ -103,15 +105,18 @@ const ChartOptionColorScale = ({
         return
       }
 
-      const previewScale = getColorScale(
-        colorDataset, //the array of values of the dataset mapped on the color dimension
-        colorDataType,
-        scaleType, //
-        interpolator,
-        userValuesForFinalScale,
-      )
-
-      return previewScale
+      try {
+        const previewScale = getColorScale(
+          colorDataset, //the array of values of the dataset mapped on the color dimension
+          colorDataType,
+          scaleType, //
+          interpolator,
+          userValuesForFinalScale,
+        )
+        return previewScale
+      } catch (e) {
+        return
+      }
     },
     [colorDataType, colorDataset]
   )
@@ -125,15 +130,18 @@ const ChartOptionColorScale = ({
         return []
       }
 
-      const domain = getColorDomain(colorDataset, colorDataType, scaleType)
-
-      return getInitialScaleValues(domain, scaleType, interpolator).map(
-        (userValue) => ({
-          ...userValue,
-          userRange: userValue.range,
-          userDomain: userValue.domain,
-        })
-      )
+      try {
+        const domain = getColorDomain(colorDataset, colorDataType, scaleType)
+        return getInitialScaleValues(domain, scaleType, interpolator).map(
+          (userValue) => ({
+            ...userValue,
+            userRange: userValue.range,
+            userDomain: userValue.domain,
+          })
+        )
+      } catch (e) {
+        return []
+      }
     },
     [colorDataType, colorDataset]
   )
@@ -371,14 +379,14 @@ const ChartOptionColorScale = ({
         <Col xs={7}>
           <Dropdown className="d-inline-block raw-dropdown w-100">
             <Dropdown.Toggle variant="white" className="w-100" style={{paddingRight:24}} disabled={!colorDataType}>
-              {get(SCALES_LABELS, scaleType, scaleType)}
+              {SCALES_KEYS[scaleType] ? t(SCALES_KEYS[scaleType]) : scaleType}
             </Dropdown.Toggle>
             <Dropdown.Menu className="w-100">
             {availableScaleTypes.map(
               (s) => {
                 return (
                   <Dropdown.Item key={s} onClick={()=>handleChangeScaleType(s)}>
-                    {get(SCALES_LABELS, s, s)}
+                    {SCALES_KEYS[s] ? t(SCALES_KEYS[s]) : s}
                   </Dropdown.Item>
                 )
               }

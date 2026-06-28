@@ -1,4 +1,5 @@
-import React, { useCallback, useState, useMemo } from 'react'
+import React, { useCallback, useEffect, useState, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Row, Col } from 'react-bootstrap'
 import {
   getOptionsConfig,
@@ -39,12 +40,12 @@ function getPartialMapping(mapping, dimension, repeatIndex) {
 function getPartialMappedData(mappedData, dimension, repeatIndex) {
   return Array.isArray(mappedData)
     ? mappedData.map((datum) => {
-      const value = get(datum[dimension], `[${repeatIndex}]`)
-      return {
-        ...datum,
-        [dimension]: value,
-      }
-    })
+        const value = get(datum[dimension], `[${repeatIndex}]`)
+        return {
+          ...datum,
+          [dimension]: value,
+        }
+      })
     : mappedData
 }
 
@@ -53,6 +54,25 @@ function getDefaultForRepeat(def, index) {
     return get(def.repeatDefault, `[${index}]`, def.default)
   }
   return def.default
+}
+
+function groupOptionsByName(optionsConfig) {
+  return Object.keys(optionsConfig).reduce((acc, optionId) => {
+    const option = optionsConfig[optionId]
+    const group = option?.group || ''
+    if (!acc[group]) {
+      acc[group] = {}
+    }
+    acc[group][optionId] = option
+    return acc
+  }, {})
+}
+
+function getDefaultCollapseStatus(groupNames) {
+  return groupNames.reduce((acc, groupName) => {
+    acc[groupName] = true
+    return acc
+  }, {})
 }
 
 function WrapControlComponent({
@@ -202,102 +222,53 @@ const ChartOptions = ({
   error,
   mappedData,
 }) => {
-  // チャートオプションの翻訳設定
+  const { t } = useTranslation()
+
   const optionsConfig = useMemo(() => {
     const config = getOptionsConfig(chart?.visualOptions)
 
-    const translations = {
-      // Artboard
-      'Width (px)': '幅 (px)',
-      'Height (px)': '高さ (px)',
-      'Background': '背景色',
-      'Margin (top)': '余白（上）',
-      'Margin (right)': '余白（右）',
-      'Margin (bottom)': '余白（下）',
-      'Margin (left)': '余白（左）',
-      'Show legend': '凡例を表示',
-      'Legend width': '凡例の幅',
-
-      // Generic & Chart
-      'Color scale': 'カラースケール',
-      'Label': 'ラベル',
-      'Show labels': 'ラベルを表示',
-      'Show grid': 'グリッドを表示',
-      'Stroke width': '線の太さ',
-      'Padding': 'パディング',
-      'Orientation': '方向',
-      'Show outline': '輪郭線を表示',
-      'Show stroke': '線を表示',
-      'Curve type': '曲線の種類',
-      'Dots diameter': 'ドットの直径',
-      'Min diameter': '最小直径',
-      'Max diameter': '最大直径',
-      'Donut thickness': 'ドーナツの太さ',
-      'Show pies titles': 'パイのタイトルを表示',
-      'Show series titles': '系列のタイトルを表示',
-      'Use same scale': '同じスケールを使用',
-      'Auto hide labels': 'ラベルを自動的に隠す',
-      'Labels position': 'ラベルの位置',
-      'Vertical': '垂直',
-      'Horizontal': '水平',
-      'Number of columns': '列数',
-      'Padding between bars': '棒の間隔',
-      'Padding between sets': 'セット間の間隔',
-
-      // Sorting
-      'Sort bars by': '並び順（棒）',
-      'Sort series by': '並び順（系列）',
-      'Sort X axis by': 'X軸の並び順',
-      'Sort Y axis by': 'Y軸の並び順',
-      'Sort arcs by': 'アークの並び順',
-      'Sort chords by': 'コードの並び順',
-      'Sort circles by': '円の並び順',
-      'Sort groups by': 'グループの並び順',
-      'Sort nodes by': 'ノードの並び順',
-      'Sort pies by': 'パイの並び順',
-      'Sort stacks by': 'スタックの並び順',
-      'Sort streams by': 'ストリームの並び順',
-      'Sort violins by': 'バイオリンの並び順',
-      'Ascending': '昇順',
-      'Descending': '降順',
-      'Original': 'オリジナル',
-      'Name': '名前',
-      'Total value (descending)': '合計値（降順）',
-      'Total value (ascending)': '合計値（昇順）',
-      'Start date (descending)': '開始日（降順）',
-      'Start date (ascending)': '開始日（昇順）',
-
-      // Additional Requests
-      'Nodes width': 'ノードの幅',
-      'Default': 'デフォルト',
-      'Show nodes values': 'ノードの値を表示',
-      'Links opacity (0-1)': 'リンクの不透明度 (0-1)',
-      'Links blend mode': 'リンクのブレンドモード',
-      'Flows alignment': 'フローの配置',
-    }
-
     const translatedConfig = {}
-    Object.keys(config).forEach(key => {
+    Object.keys(config).forEach((key) => {
       const option = config[key]
+      const i18nKey = 'chartOptions.' + option.label
       translatedConfig[key] = {
         ...option,
-        label: translations[option.label] || option.label
+        label: t(i18nKey, option.label),
       }
     })
 
     return translatedConfig
-  }, [chart])
+  }, [chart, t])
 
-  const [collapseStatus, setCollapseStatus] = useState(() => {
-    const groups = {}
-    for (const option in optionsConfig) {
-      const group = optionsConfig[option].group
-      if (!groups.hasOwnProperty(group)) {
-        groups[group] = true
-      }
-    }
-    return groups
-  })
+  const optionsDefinitionsByGroup = useMemo(() => {
+    return groupOptionsByName(optionsConfig)
+  }, [optionsConfig])
+
+  const optionGroupNames = useMemo(() => {
+    return Object.keys(optionsDefinitionsByGroup)
+  }, [optionsDefinitionsByGroup])
+
+  const [collapseStatus, setCollapseStatus] = useState(() =>
+    getDefaultCollapseStatus(optionGroupNames)
+  )
+
+  useEffect(() => {
+    setCollapseStatus((prev) => {
+      const next = {}
+      let changed = Object.keys(prev).length !== optionGroupNames.length
+
+      optionGroupNames.forEach((groupName) => {
+        if (Object.prototype.hasOwnProperty.call(prev, groupName)) {
+          next[groupName] = prev[groupName]
+        } else {
+          next[groupName] = true
+          changed = true
+        }
+      })
+
+      return changed ? next : prev
+    })
+  }, [optionGroupNames])
 
   const enabledOptions = useMemo(() => {
     return getEnabledOptions(optionsConfig, visualOptions, mapping)
@@ -308,28 +279,6 @@ const ChartOptions = ({
   //   return mapValues(keyBy(enabledGroupsNames), x => true)
   // }, [enabledOptions, optionsConfig])
   // // #TODO we can use enabledGroupsByName to disable the group
-
-  const optionsDefinitionsByGroup = useMemo(() => {
-    // update "collapseStatus" state
-    // add/remove options groups when selected charts changes
-    const groups = {}
-    for (const option in optionsConfig) {
-      const group = optionsConfig[option].group
-      if (!groups.hasOwnProperty(group)) {
-        groups[group] = true
-      }
-    }
-    setCollapseStatus(groups)
-    return Object.keys(optionsConfig).reduce((acc, optionId) => {
-      const option = optionsConfig[optionId]
-      const group = option?.group || ''
-      if (!acc[group]) {
-        acc[group] = {}
-      }
-      acc[group][optionId] = option
-      return acc
-    }, {})
-  }, [optionsConfig])
 
   const containerOptions = useMemo(() => {
     const defaultOptionsValues = getDefaultOptionsValues(optionsConfig, mapping)
@@ -362,10 +311,10 @@ const ChartOptions = ({
                     ' '
                   )}
                   onClick={() =>
-                    setCollapseStatus({
-                      ...collapseStatus,
-                      [groupName]: !collapseStatus[groupName],
-                    })
+                    setCollapseStatus((prev) => ({
+                      ...prev,
+                      [groupName]: !prev[groupName],
+                    }))
                   }
                 ></span>
               </Col>
@@ -376,44 +325,46 @@ const ChartOptions = ({
               // (when a new value is dragged to the dimension that repeats the option)
               // the same approach is applied in option validation by the raw core lib
               return def.repeatFor ? (
-                get(
-                  mapping,
-                  `[${def.repeatFor}].value`,
-                  []
-                ).map((v, repeatIndex) => (
-                  <WrapControlComponent
-                    className={styles['chart-option']}
-                    key={optionId + repeatIndex}
-                    repeatIndex={repeatIndex}
-                    {...def}
-                    optionId={optionId}
-                    error={error?.errors?.[optionId + repeatIndex]}
-                    value={
-                      visualOptions?.[optionId]?.[repeatIndex] ??
-                      getDefaultForRepeat(def, repeatIndex)
-                    }
-                    mapping={
-                      def.type === 'colorScale'
-                        ? getPartialMapping(mapping, def.repeatFor, repeatIndex)
-                        : undefined
-                    }
-                    chart={def.type === 'colorScale' ? chart : undefined}
-                    dataset={def.type === 'colorScale' ? dataset : undefined}
-                    dataTypes={
-                      def.type === 'colorScale' ? dataTypes : undefined
-                    }
-                    visualOptions={
-                      def.type === 'colorScale' ? visualOptions : undefined
-                    }
-                    mappedData={getPartialMappedData(
-                      mappedData,
-                      def.repeatFor,
-                      repeatIndex
-                    )}
-                    setVisualOptions={setVisualOptions}
-                    isEnabled={enabledOptions[optionId]}
-                  />
-                ))
+                get(mapping, `[${def.repeatFor}].value`, []).map(
+                  (v, repeatIndex) => (
+                    <WrapControlComponent
+                      className={styles['chart-option']}
+                      key={optionId + repeatIndex}
+                      repeatIndex={repeatIndex}
+                      {...def}
+                      optionId={optionId}
+                      error={error?.errors?.[optionId + repeatIndex]}
+                      value={
+                        visualOptions?.[optionId]?.[repeatIndex] ??
+                        getDefaultForRepeat(def, repeatIndex)
+                      }
+                      mapping={
+                        def.type === 'colorScale'
+                          ? getPartialMapping(
+                              mapping,
+                              def.repeatFor,
+                              repeatIndex
+                            )
+                          : undefined
+                      }
+                      chart={def.type === 'colorScale' ? chart : undefined}
+                      dataset={def.type === 'colorScale' ? dataset : undefined}
+                      dataTypes={
+                        def.type === 'colorScale' ? dataTypes : undefined
+                      }
+                      visualOptions={
+                        def.type === 'colorScale' ? visualOptions : undefined
+                      }
+                      mappedData={getPartialMappedData(
+                        mappedData,
+                        def.repeatFor,
+                        repeatIndex
+                      )}
+                      setVisualOptions={setVisualOptions}
+                      isEnabled={enabledOptions[optionId]}
+                    />
+                  )
+                )
               ) : (
                 <WrapControlComponent
                   className={styles['chart-option']}
@@ -437,8 +388,10 @@ const ChartOptions = ({
             })}
             {groupName === 'artboard' && visualOptions.showLegend && (
               <p className="small">
-                最終的なアウトプットは、凡例を含んで、横幅 {containerOptions?.width}px *{' '}
-                縦幅 {containerOptions?.height}となります。
+                {t('chartOptions.artboardNote', {
+                  width: containerOptions?.width,
+                  height: containerOptions?.height,
+                })}
               </p>
             )}
           </div>

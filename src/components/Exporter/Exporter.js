@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { InputGroup, DropdownButton, Dropdown } from 'react-bootstrap'
 
 function downloadBlob(url, filename) {
@@ -10,7 +11,15 @@ function downloadBlob(url, filename) {
   return a
 }
 
-export default function Exporter({ rawViz, exportProject }) {
+export default function Exporter({ rawViz }) {
+  const { t } = useTranslation()
+  const showProcessingToast = useCallback(() => {
+    const header = document.querySelector('dataviz-tool-header')
+    if (header && typeof header.showMessage === 'function') {
+      header.showMessage(t('app.processingExport'), 'info', 5000)
+    }
+  }, [t])
+
   const downloadSvg = useCallback(
     (filename) => {
       var svgString = new XMLSerializer().serializeToString(
@@ -49,25 +58,13 @@ export default function Exporter({ rawViz, exportProject }) {
     [rawViz]
   )
 
-  const downloadProject = useCallback(
-    filename => {
-      const project = exportProject()
-      const str = JSON.stringify(project)
-      const blob = new Blob([str], { type: 'application/json' })
-      const DOMURL = window.URL || window.webkitURL || window
-      const url = DOMURL.createObjectURL(blob)
-      downloadBlob(url, filename)
-      DOMURL.revokeObjectURL(url)
-    },
-    [exportProject]
-  )
-
-  const exportFormats = ['svg','png','jpg','rawgraphs'];
+  const exportFormats = ['svg', 'png', 'jpg'];
 
   const [currentFormat, setCurrentFormat] = useState('svg')
   const [currentFile, setCurrentFile] = useState('viz')
 
   const downloadViz = useCallback(() => {
+    showProcessingToast()
     switch (currentFormat) {
       case 'svg':
         downloadSvg(`${currentFile}.svg`)
@@ -78,13 +75,10 @@ export default function Exporter({ rawViz, exportProject }) {
       case 'jpg':
         downloadImage('image/jpeg', `${currentFile}.jpg`)
         break
-      case 'rawgraphs':
-        downloadProject(`${currentFile}.rawgraphs`)
-        break
       default:
         break
     }
-  }, [currentFile, currentFormat, downloadImage, downloadProject, downloadSvg])
+  }, [currentFile, currentFormat, downloadImage, downloadSvg, showProcessingToast])
 
   return (
     <div className="row">
@@ -117,7 +111,7 @@ export default function Exporter({ rawViz, exportProject }) {
 
       <div className="col col-sm-2">
         <button className="btn btn-primary btn-block raw-btn" onClick={downloadViz}>
-          ダウンロード
+          {t('exporter.download')}
         </button>
       </div>
     </div>

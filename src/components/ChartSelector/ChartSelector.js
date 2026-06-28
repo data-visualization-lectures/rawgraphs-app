@@ -1,19 +1,21 @@
 import React, { useState, useMemo, useCallback } from 'react'
-import classNames from 'classnames'
 import { Row, Col, Card, Dropdown } from 'react-bootstrap'
-import { BsLink } from 'react-icons/bs'
 import uniq from 'lodash/uniq'
-import { CHART_CATEGORY_LABELS } from '../../constants'
+import { useTranslation } from 'react-i18next'
+import { CHART_CATEGORY_KEYS } from '../../constants'
 import styles from './ChartSelector.module.scss'
 
+const ALL_CHARTS_FILTER = '__all__'
+
 function filterCharts(charts, filter) {
-  return filter === '全てのチャート'
+  return filter === ALL_CHARTS_FILTER
     ? charts
     : charts.filter((d) => d.metadata.categories.indexOf(filter) !== -1)
 }
 
 function ChartSelector({ availableCharts, currentChart, setCurrentChart }) {
-  const [filter, setFilter] = useState('全てのチャート')
+  const { t } = useTranslation()
+  const [filter, setFilter] = useState(ALL_CHARTS_FILTER)
 
   const charts = useMemo(() => {
     return filterCharts(availableCharts, filter)
@@ -30,28 +32,31 @@ function ChartSelector({ availableCharts, currentChart, setCurrentChart }) {
     [availableCharts, currentChart, setCurrentChart]
   )
 
+  const currentChartName =
+    currentChart?.metadata.displayName || currentChart?.metadata.name
+
   return (
     <>
       <Row>
         <Col className="text-right">
-          絞り込む
+          {t('chartSelector.filter')}
           <Dropdown className="d-inline-block ml-2 raw-dropdown">
             <Dropdown.Toggle variant="white" className="pr-5">
-              {CHART_CATEGORY_LABELS[filter] || filter}
+              {filter === ALL_CHARTS_FILTER ? t('chartSelector.allCharts') : (CHART_CATEGORY_KEYS[filter] ? t(CHART_CATEGORY_KEYS[filter]) : filter)}
             </Dropdown.Toggle>
             <Dropdown.Menu>
               <Dropdown.Item
-                key={'全てのチャート'}
-                onClick={() => handleFilterChange('全てのチャート')}
+                key={ALL_CHARTS_FILTER}
+                onClick={() => handleFilterChange(ALL_CHARTS_FILTER)}
               >
-                全てのチャート
+                {t('chartSelector.allCharts')}
               </Dropdown.Item>
               {uniq(
                 availableCharts.map((d) => d.metadata.categories).flat()
               ).map((d) => {
                 return (
                   <Dropdown.Item key={d} onClick={() => handleFilterChange(d)}>
-                    {CHART_CATEGORY_LABELS[d] || d.charAt(0).toUpperCase() + d.slice(1)}
+                    {CHART_CATEGORY_KEYS[d] ? t(CHART_CATEGORY_KEYS[d]) : d.charAt(0).toUpperCase() + d.slice(1)}
                   </Dropdown.Item>
                 )
               })}
@@ -66,32 +71,12 @@ function ChartSelector({ availableCharts, currentChart, setCurrentChart }) {
               <Card.Img variant="top" src={currentChart.metadata.thumbnail} />
               <Card.Body>
                 <Card.Title className="m-0">
-                  <h2 className="m-0">{currentChart.metadata.name}</h2>
+                  <h2 className="m-0">{currentChartName}</h2>
                 </Card.Title>
                 <Card.Subtitle className="m-0">
                   <h4 className="mb-2">{currentChart.metadata.category}</h4>
                 </Card.Subtitle>
                 <Card.Text>{currentChart.metadata.description}</Card.Text>
-                <Card.Link
-                  className={classNames({
-                    [styles.disabled]: !currentChart.metadata.code,
-                    underlined: true,
-                  })}
-                  href={currentChart.metadata.code}
-                  target="_blank"
-                >
-                  <BsLink color="black" /> Code
-                </Card.Link>
-                <Card.Link
-                  className={classNames({
-                    [styles.disabled]: !currentChart.metadata.tutorial,
-                    underlined: true,
-                  })}
-                  href={currentChart.metadata.tutorial}
-                  target="_blank"
-                >
-                  <BsLink color="black" /> Tutorial
-                </Card.Link>
               </Card.Body>
             </Card>
           )}
@@ -115,13 +100,13 @@ function ChartSelector({ availableCharts, currentChart, setCurrentChart }) {
                     <Card.Body className="w-75 px-2 py-3">
                       <Card.Title className="m-0">
                         <h2 className="m-0" style={{ whiteSpace: 'nowrap' }}>
-                          {d.metadata.name}
+                          {d.metadata.displayName || d.metadata.name}
                         </h2>
                       </Card.Title>
                       <Card.Subtitle className="m-0">
                         <h4 className="m-0">
                           {d.metadata.categories
-                            .map((cat) => CHART_CATEGORY_LABELS[cat] || cat.charAt(0).toUpperCase() + cat.slice(1))
+                            .map((cat) => CHART_CATEGORY_KEYS[cat] ? t(CHART_CATEGORY_KEYS[cat]) : cat.charAt(0).toUpperCase() + cat.slice(1))
                             .join(', ')}
                         </h4>
                       </Card.Subtitle>

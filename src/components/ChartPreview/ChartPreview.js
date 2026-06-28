@@ -1,7 +1,12 @@
 import React, { useRef, useEffect } from 'react'
-import { chart as rawChart } from '@rawgraphs/rawgraphs-core'
+import { useTranslation } from 'react-i18next'
 import useDebounce from '../../hooks/useDebounce'
 import WarningMessage from '../WarningMessage'
+import { getChartPreviewValidationError } from './ChartPreviewValidation'
+import {
+  getChartRenderError,
+  renderRawChartToDOM,
+} from './ChartPreviewRenderer'
 
 const ChartPreview = ({
   chart,
@@ -14,125 +19,65 @@ const ChartPreview = ({
   setRawViz,
   mappedData,
 }) => {
+  const { t } = useTranslation()
   const domRef = useRef(null)
 
   const vizOptionsDebounced = useDebounce(visualOptions, 200)
 
   useEffect(() => {
+    const clearPreview = () => {
+      setRawViz(null)
+      if (!domRef.current) return
+      while (domRef.current.firstChild) {
+        domRef.current.removeChild(domRef.current.firstChild)
+      }
+    }
+
     setError(null)
 
-    // control required variables
-    // need to create this array because the prop mapping does not return to {} when data is inserted and removed
-    const currentlyMapped = []
-    for (let variable in mapping) {
-      if (mapping[variable].ids && mapping[variable].ids.length > 0) {
-        currentlyMapped.push(variable)
-      }
-    }
-
-    let requiredVariables = chart.dimensions.filter(
-      (d) => d.required && currentlyMapped.indexOf(d.id) === -1
-    )
-
-    if (requiredVariables.length > 0) {
-      let errorMessage = (
-        <span>
-          チャート変数が必要です。{' '}
-          {requiredVariables
-            .map((d, i) => <span key={i} className="font-weight-bold">{d.name}</span>)
-            .reduce((prev, curr) => [prev, ' and ', curr])} のマッピングをしてください。
-        </span>
-      )
-      setError({ variant: 'secondary', message: errorMessage })
-      setRawViz(null)
-      while (domRef.current.firstChild) {
-        domRef.current.removeChild(domRef.current.firstChild)
-      }
+    const validationError = getChartPreviewValidationError({
+      chart,
+      mapping,
+      t,
+    })
+    if (validationError) {
+      setError(validationError)
+      clearPreview()
       return
-    }
-
-    // control multiple required variables
-    const multivaluesVariables = chart.dimensions.filter(
-      (d) =>
-        d.multiple &&
-        d.required &&
-        d.minValues &&
-        mapping[d.id].ids.length < d.minValues
-    )
-    if (multivaluesVariables.length > 0) {
-      let errorMessage = (
-        <span>
-          <span className="font-weight-bold">{multivaluesVariables
-            .map((d) => (
-              <>
-                <span className="font-weight-bold">{d.name}</span> には最低 <span className="font-weight-bold">{d.minValues}</span> つの変数
-              </>
-            ))
-            .reduce((prev, curr) => [prev, ' と ', curr])}</span>
-          をマッピングしてください。
-        </span>
-      )
-      setError({ variant: 'secondary', message: errorMessage })
-      setRawViz(null)
-      while (domRef.current.firstChild) {
-        domRef.current.removeChild(domRef.current.firstChild)
-      }
-      return
-    }
-
-    // control data-types mismatches
-    for (let variable in mapping) {
-      if (
-        mapping[variable].ids &&
-        mapping[variable].ids.length > 0 &&
-        !mapping[variable].isValid
-      ) {
-        const variableObj = chart.dimensions.find((d) => d.id === variable)
-        const errorMessage = `データ型の不一致: ${variableObj.name} に ${mapping[variable].mappedType}型をマッピングすることはできません。`
-        setError({ variant: 'danger', message: errorMessage })
-        setRawViz(null)
-        while (domRef.current.firstChild) {
-          domRef.current.removeChild(domRef.current.firstChild)
-        }
-        return
-      }
     }
 
     if (!mappedData) {
-      // console.info('Clearing viz')
-      setRawViz(null)
-      while (domRef.current.firstChild) {
-        domRef.current.removeChild(domRef.current.firstChild)
-      }
+      clearPreview()
       return
     }
-    // console.info('Updating viz')
+
     try {
-      const viz = rawChart(chart, {
+      const rawViz = renderRawChartToDOM({
+        chart,
         data,
-        mapping: mapping,
         dataTypes,
+        domNode: domRef.current,
+        mappedData,
+        mapping,
         visualOptions: vizOptionsDebounced,
       })
-      try {
-        const rawViz = viz.renderToDOM(domRef.current, mappedData)
-        setRawViz(rawViz)
-        setError(null)
-      } catch (e) {
-        console.log("chart error", e)
-        setError({ variant: 'danger', message: 'チャートエラー: ' + e.message })
-        setRawViz(null)
-      }
+      setRawViz(rawViz)
+      setError(null)
     } catch (e) {
-      while (domRef.current.firstChild) {
-        domRef.current.removeChild(domRef.current.firstChild)
-      }
-      console.log({ e })
-      setError({ variant: 'danger', message: 'チャートエラー: ' + e.message })
-      setRawViz(null)
+      setError(getChartRenderError(e, t))
+      clearPreview()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setError, vizOptionsDebounced, setRawViz, mappedData, chart, mapping])
+  }, [
+    setError,
+    vizOptionsDebounced,
+    setRawViz,
+    mappedData,
+    chart,
+    data,
+    dataTypes,
+    mapping,
+    t,
+  ])
 
   return (
     <div className={'col-8 col-xl-9'}>

@@ -2,9 +2,13 @@
   "name": "rawgraphs-frontend",
   "version": "2.0.0-beta.10",
   "private": true,
+  "packageManager": "yarn@4.4.0",
+  "resolutions": {
+    "sparqljs@npm:^3.4.1": "3.5.2"
+  },
   "dependencies": {
     "@rawgraphs/rawgraphs-calendar-heatmap": "^1.0.0-beta.8",
-    "@rawgraphs/rawgraphs-charts": "^1.0.0-beta.22",
+    "@rawgraphs/rawgraphs-charts": "https://github.com/data-visualization-lectures/rawgraphs-charts.git",
     "@rawgraphs/rawgraphs-core": "^1.0.0-beta.17",
     "@rdfjs-elements/sparql-editor": "0.1.5",
     "@testing-library/jest-dom": "^4.2.4",
@@ -17,6 +21,8 @@
     "comlink": "^4.3.0",
     "d3": "^6.5.0",
     "dayjs": "^1.8.33",
+    "i18next": "21.10.0",
+    "i18next-browser-languagedetector": "7.2.2",
     "lit-html": "^1.3.0",
     "lodash": "^4.17.15",
     "rdf-literal": "^1.2.0",
@@ -29,6 +35,7 @@
     "react-dnd-html5-backend": "^11.1.3",
     "react-dom": "^16.13.1",
     "react-dropzone": "^11.0.3",
+    "react-i18next": "11.18.6",
     "react-icons": "^3.10.0",
     "react-scripts": "3.4.1",
     "sparql-http-client": "^2.3.0",
@@ -45,6 +52,13 @@
   },
   "eslintConfig": {
     "extends": "react-app"
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^@rdfjs-elements/sparql-editor/sparql-editor\\.js$": "<rootDir>/src/test/EmptyModule.js",
+      "^lit-html$": "<rootDir>/src/test/LitHtmlMock.js",
+      "^worker-loader!.*$": "<rootDir>/src/test/WorkerMock.js"
+    }
   },
   "browserslist": {
     "production": [

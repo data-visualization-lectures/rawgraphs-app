@@ -1,6 +1,6 @@
 import { parseDataset } from '@rawgraphs/rawgraphs-core'
 import { difference, get } from 'lodash'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { DefaultSeparator, localeList, WEBWORKER_ACTIVE } from '../constants'
 import { parseDatasetInWorker } from '../worker'
 import {
@@ -8,13 +8,12 @@ import {
   parseAndCheckData,
 } from './useDataLoaderUtils/parser'
 import { stackData } from './useDataLoaderUtils/stack'
+import { resolveRawgraphsParsingLocale } from '../utils/datavizLocale'
 
 export const DATA_LOADER_MODE = {
   DIRECT: 'direct',
   REPLACE: 'replace',
 }
-
-const __cache = {}
 
 export default function useDataLoader() {
   /* Data to be plot in the chart */
@@ -39,7 +38,7 @@ export default function useDataLoader() {
   const [separator, setSeparator] = useState(DefaultSeparator)
   const [thousandsSeparator, setThousandsSeparator] = useState(',')
   const [decimalsSeparator, setDecimalsSeparator] = useState('.')
-  const [locale, setLocale] = useState(navigator.language || 'en-US')
+  const [locale, setLocale] = useState(resolveRawgraphsParsingLocale)
   const [stackDimension, setStackDimension] = useState()
 
   /* Third stage: data ready to become a chart */
@@ -51,10 +50,9 @@ export default function useDataLoader() {
   /* Misc */
   const [loading, setLoading] = useState(false)
   const [mode, setMode] = useState(DATA_LOADER_MODE.DIRECT)
-  const [
-    replaceRequiresConfirmation,
-    setReplaceRequiresConfirmation,
-  ] = useState(undefined)
+  const [replaceRequiresConfirmation, setReplaceRequiresConfirmation] =
+    useState(undefined)
+  const replaceCacheRef = useRef({})
 
   /* Unpacking */
   const columnsTypes = unstackedColumns ?? data?.dataTypes
@@ -66,16 +64,9 @@ export default function useDataLoader() {
       return parseDatasetInWorker(data, dataTypes, {
         ...parsingOptions,
         dateLocale: get(localeList, parsingOptions.locale),
+      }).finally(() => {
+        setLoading(false)
       })
-        .then((resultData) => {
-          return resultData
-        })
-        .catch((err) => {
-          console.log('eee', err)
-        })
-        .finally(() => {
-          setLoading(false)
-        })
     },
     [setLoading]
   )
@@ -112,9 +103,16 @@ export default function useDataLoader() {
 
   const parseDatasetAndSetData = useCallback(
     (data, dataTypes, parsingOptions) => {
-      return parseDatasetAuto(data, dataTypes, parsingOptions).then((data) =>
-        setData(data)
-      )
+      return parseDatasetAuto(data, dataTypes, parsingOptions)
+        .then((data) => {
+          setData(data)
+          return data
+        })
+        .catch((err) => {
+          setData(null)
+          setParserError(err?.message || 'Cannot parse dataset!')
+          return null
+        })
     },
     [parseDatasetAuto]
   )
@@ -176,7 +174,7 @@ export default function useDataLoader() {
       }).then((newDataInferred) => {
         if (newDataInferred.errors.length > 0) {
           // Parsing resulted in errors, cannot replace data safely!
-          __cache.replacedData = newDataInferred
+          replaceCacheRef.current.replacedData = newDataInferred
           setReplaceRequiresConfirmation('parse-error')
         } else {
           const oldColNames = Object.keys(columnsTypes)
@@ -185,7 +183,7 @@ export default function useDataLoader() {
           if (missingCols.length > 0) {
             // There is at least one column missing in the new dataset
             // Replace cannot be safe
-            __cache.replacedData = newDataInferred
+            replaceCacheRef.current.replacedData = newDataInferred
             setReplaceRequiresConfirmation('missing-column:' + missingCols[0])
           } else {
             const nextDataTypes = {
@@ -199,7 +197,7 @@ export default function useDataLoader() {
             }).then((newData) => {
               if (newData.errors.length > 0) {
                 // There was some error in type coercing, data cannot be replaced safely
-                __cache.replacedData = newDataInferred
+                replaceCacheRef.current.replacedData = newDataInferred
                 setReplaceRequiresConfirmation('type-mismatch')
               } else {
                 if (stackDimension) {
@@ -210,7 +208,7 @@ export default function useDataLoader() {
                     locale,
                     decimal: decimalsSeparator,
                     group: thousandsSeparator,
-                  }).then(data => setData(data))
+                  }).then((data) => setData(data))
                 } else {
                   setData(newData)
                 }
@@ -270,7 +268,7 @@ export default function useDataLoader() {
     setDataSource(source)
     setUserDataType(dataType)
     setParserError(error)
-    if (extra && typeof extra === "object" && "separator" in extra) {
+    if (extra && typeof extra === 'object' && 'separator' in extra) {
       setSeparator(extra.separator)
     }
     // Data parsed ok set parent data
@@ -290,7 +288,7 @@ export default function useDataLoader() {
     (data, path) => {
       const normalized = normalizeJsonArray(data)
       setUserData(normalized)
-      setDataSource({...dataSource, jsonPath: path })
+      setDataSource({ ...dataSource, jsonPath: path })
       handleNewUserData(normalized)
     },
     [dataSource, handleNewUserData]
@@ -433,10 +431,12 @@ export default function useDataLoader() {
 
   const startDataReplace = useCallback(() => {
     setMode(DATA_LOADER_MODE.REPLACE)
-    __cache.userInput = userInput
-    __cache.userDataType = userDataType
-    __cache.dataSource = dataSource
-    __cache.userData = userData
+    replaceCacheRef.current = {
+      userInput,
+      userDataType,
+      dataSource,
+      userData,
+    }
     setUserInput(null)
     setUserDataType(null)
     setDataSource(null)
@@ -444,20 +444,24 @@ export default function useDataLoader() {
   }, [dataSource, userData, userDataType, userInput])
 
   const cancelDataReplace = useCallback(() => {
+    const cachedReplace = replaceCacheRef.current
     setReplaceRequiresConfirmation(false)
     setMode(DATA_LOADER_MODE.DIRECT)
-    setUserInput(__cache.userInput)
-    setUserDataType(__cache.userDataType)
-    setDataSource(__cache.dataSource)
-    setUserData(__cache.userData)
+    setUserInput(cachedReplace.userInput)
+    setUserDataType(cachedReplace.userDataType)
+    setDataSource(cachedReplace.dataSource)
+    setUserData(cachedReplace.userData)
+    replaceCacheRef.current = {}
   }, [])
 
   const commitDataReplace = useCallback(() => {
+    const cachedReplace = replaceCacheRef.current
     setReplaceRequiresConfirmation(false)
-    setData(__cache.replacedData)
+    setData(cachedReplace.replacedData)
     setParserError(null)
     setStackDimension(null)
     setUnstackedInfo([null, null])
+    replaceCacheRef.current = {}
   }, [])
 
   return {
