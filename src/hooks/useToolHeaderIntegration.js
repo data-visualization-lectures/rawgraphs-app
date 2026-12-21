@@ -15,6 +15,7 @@ export default function useToolHeaderIntegration({
   showHeaderMessage,
   setCurrentProjectId,
   setCurrentProjectName,
+  onSampleLoaded,
 }) {
   const loadSampleRef = useRef(loadSample)
 
@@ -41,11 +42,15 @@ export default function useToolHeaderIntegration({
               id: 'load-project-btn',
               label: t('app.loadProject'),
               action: () => header.showLoadModal(),
+              // プレビュー中は止める（ヘッダー側の showLoadModal でも止まるが、ボタンの時点で止める）
+              gate: 'project_load',
               align: 'right',
             },
             {
               id: 'save-project-btn',
               label: t('app.saveProject'),
+              // プレビュー中はサムネイルを作る前に止める
+              gate: 'project_save',
               action: async () => {
                 showProcessingToast(t('app.processingSavePrep'))
                 const projectData = exportProject()
@@ -106,6 +111,13 @@ export default function useToolHeaderIntegration({
                 if (loadSampleRef.current) {
                   loadSampleRef.current(text, separator)
                 }
+                if (onSampleLoaded) {
+                  onSampleLoaded({
+                    catalogId: detail.catalogId || null,
+                    url: detail.url,
+                    separator,
+                  })
+                }
               })
               .catch((err) => {
                 console.error('sample load failed:', err)
@@ -137,6 +149,7 @@ export default function useToolHeaderIntegration({
     showHeaderMessage,
     setCurrentProjectId,
     setCurrentProjectName,
+    onSampleLoaded,
   ])
 
   return loadSampleRef

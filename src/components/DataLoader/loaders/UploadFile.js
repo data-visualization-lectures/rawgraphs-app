@@ -5,6 +5,7 @@ import classNames from 'classnames'
 import { useTranslation } from 'react-i18next'
 import { decodeBuffer } from '../../../utils/decodeFile'
 import S from './UploadFile.module.scss'
+import { isTrialPreview } from '../../../utils/trialGate'
 
 export default function UploadFile({
   setUserInput,
@@ -13,6 +14,8 @@ export default function UploadFile({
   const { t } = useTranslation()
   const onDrop = useCallback(
     (acceptedFiles) => {
+      // プレビュー中は自分のファイルを読まない（選択・ドロップは共通ライブラリが止めるが、念のため）
+      if (isTrialPreview()) return
       const reader = new FileReader()
       reader.addEventListener('load', (e) => {
         const text = decodeBuffer(e.target.result)

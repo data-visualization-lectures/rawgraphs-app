@@ -14,6 +14,7 @@ import useToolHeaderToasts from './hooks/useToolHeaderToasts'
 import useInitialUrlLoad from './hooks/useInitialUrlLoad'
 import useChartWorkflow from './hooks/useChartWorkflow'
 import useRawgraphsCatalog from './hooks/useRawgraphsCatalog'
+import useTrialGate from './hooks/useTrialGate'
 import RawgraphsWorkflowSections from './components/RawgraphsWorkflowSections'
 
 // import FixedHeader from './components/FixedHeader/FixedHeader'
@@ -45,7 +46,11 @@ function App() {
     applyRecommendedRawgraphsChart,
   } = chartWorkflow
 
-  const { resolveCompatibleToolsForDataUrl } = useRawgraphsCatalog()
+  const {
+    resolveCompatibleToolsForDataUrl,
+    resolveCatalogEntryForDataUrl,
+    resolveCatalogEntryById,
+  } = useRawgraphsCatalog()
 
   const {
     currentProjectId,
@@ -68,6 +73,22 @@ function App() {
     rawViz,
   })
 
+  // プレビューモード（未ログインでサンプルを試す）から登録したあとの復帰
+  const { trackSample, trackSampleUrl } = useTrialGate({
+    charts,
+    dataLoader,
+    currentChart,
+    mapping,
+    visualOptions,
+    importSerializedProject,
+    applyRecommendedRawgraphsChart,
+    resolveCatalogEntryForDataUrl,
+    resolveCatalogEntryById,
+    showProcessingToast,
+    showHeaderMessage,
+    t,
+  })
+
   const loadSampleRef = useToolHeaderIntegration({
     t,
     currentProjectId,
@@ -82,6 +103,7 @@ function App() {
     showHeaderMessage,
     setCurrentProjectId,
     setCurrentProjectName,
+    onSampleLoaded: trackSample,
   })
 
   useInitialUrlLoad({
@@ -94,6 +116,7 @@ function App() {
     showProcessingToast,
     showHeaderMessage,
     setCurrentProjectId,
+    onSampleUrlLoaded: trackSampleUrl,
   })
 
   return (

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import classNames from 'classnames'
 import { useTranslation } from 'react-i18next'
 import { decodeBuffer } from '../../../utils/decodeFile'
+import { guardTrialAction } from '../../../utils/trialGate'
 import S from './UrlFetch.module.scss'
 
 export async function fetchData(source) {
@@ -25,14 +26,20 @@ export default function UrlFetch({ userInput, setUserInput, setLoadingError }) {
       setLoadingError(t('urlFetch.error') + e.message)
     }
   }
+  // プレビュー中は URL からの読み込みを止める（入力の時点で止め、fetch もしない）。
+  // 貼り付けは共通ライブラリが data-dvz-gate で止める
+  const handleChange = (value) =>
+    guardTrialAction('import_url', (nextUrl) => {
+      setUrl(nextUrl)
+      fetchUrl(nextUrl)
+    })(value)
+
   return (
     <input
+      data-dvz-gate="import_url"
       className={classNames('w-100', S['url-input'])}
       value={url}
-      onChange={(e) => {
-        setUrl(e.target.value)
-        fetchUrl(e.target.value)
-      }}
+      onChange={(e) => handleChange(e.target.value)}
     />
   )
 }

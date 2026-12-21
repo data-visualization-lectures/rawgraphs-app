@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InputGroup, DropdownButton, Dropdown } from 'react-bootstrap'
+import { guardTrialAction } from '../../utils/trialGate'
 
 function downloadBlob(url, filename) {
   // Create a new anchor element
@@ -80,6 +81,12 @@ export default function Exporter({ rawViz }) {
     }
   }, [currentFile, currentFormat, downloadImage, downloadSvg, showProcessingToast])
 
+  // プレビュー中は画像（SVG・PNG・JPG）の書き出しを止める。会員のときは同期でそのまま書き出す
+  const handleDownloadClick = useCallback(
+    () => guardTrialAction('export_image', downloadViz)(),
+    [downloadViz]
+  )
+
   return (
     <div className="row">
       <div className="col col-sm-3">
@@ -110,7 +117,7 @@ export default function Exporter({ rawViz }) {
       </div>
 
       <div className="col col-sm-2">
-        <button className="btn btn-primary btn-block raw-btn" onClick={downloadViz}>
+        <button className="btn btn-primary btn-block raw-btn" onClick={handleDownloadClick}>
           {t('exporter.download')}
         </button>
       </div>

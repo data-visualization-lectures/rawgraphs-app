@@ -7,6 +7,7 @@ import SimpleClient from 'sparql-http-client/SimpleClient'
 import { Generator } from 'sparqljs'
 import '@rdfjs-elements/sparql-editor/sparql-editor.js'
 import { SparqlMarker } from '../../../hooks/useDataLoaderUtils/parser'
+import { guardTrialAction } from '../../../utils/trialGate'
 
 export async function fetchData(source) {
   const sparqlGenerator = new Generator()
@@ -46,7 +47,7 @@ export default function SparqlFetch({
     setParsedQuery(null)
   }, [])
 
-  const onSubmit = useCallback(() => {
+  const runQuery = useCallback(() => {
     const source = {
       type: 'sparql',
       url,
@@ -64,6 +65,11 @@ export default function SparqlFetch({
         setLoadingError(t('sparql.error'))
       })
   }, [parsedQuery, setLoadingError, setUserInput, t, url])
+
+  // プレビュー中は SPARQL での読み込みを止める（URL からの読み込みと同じ扱い）
+  const onSubmit = useCallback(() => {
+    guardTrialAction('import_url', runQuery)()
+  }, [runQuery])
 
   useEffect(() => {
     const node = editorDomRef.current
