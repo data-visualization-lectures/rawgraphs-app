@@ -11,6 +11,7 @@ export default function DataLoaderActionSidebar({
   handleStackOperation,
   locale,
   reloadRAW,
+  replaceOptionIndex = 0,
   separator,
   setDecimalsSeparator,
   setLocale,
@@ -61,7 +62,7 @@ export default function DataLoaderActionSidebar({
       <div
         className={`w-100 d-flex justify-content-center align-items-center ${styles['start-over']} user-select-none cursor-pointer`}
         onClick={() => {
-          setOptionIndex(0)
+          setOptionIndex(replaceOptionIndex)
           startDataReplace()
         }}
       >

@@ -36,10 +36,15 @@ export function findRecommendedRawgraphsChartId(compatibleTools) {
 // URL を比べる前にそろえる。カタログの fileUrl はファイル名に空白を含む（例 "Bar chart - Netflix.tsv"）が、
 // ?data_url= やサンプル置き場の判定（DatavizAccess.normalizeSampleDataUrl）を通った URL は %20 になるため、
 // 文字列のままでは一致しない。new URL().href で同じ表記にしてから比べる。
+// 相対 URL（/data/x.tsv など）も、ページの URL を基準に絶対 URL にして比べる。
 export function normalizeCatalogUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return null
+  const base =
+    typeof window !== 'undefined' && window.location
+      ? window.location.href
+      : undefined
   try {
-    return new URL(value.trim()).href
+    return new URL(value.trim(), base).href
   } catch (_error) {
     return null
   }

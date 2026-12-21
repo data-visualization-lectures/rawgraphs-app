@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isTrialPreview } from '../utils/trialGate'
 
 // 読み込みに使ったパラメータだけを URL から消す。ほかのパラメータ（lang、登録後の復帰に使う
 // dvz_resume・dvz_sample、開発用の dvz_preview など）とハッシュは残す。
@@ -19,6 +20,13 @@ export function removeQueryParams(names) {
     document.title,
     `${url.pathname}${url.search}${url.hash}`
   )
+}
+
+// プレビュー中（未ログイン）か。ゲートの isPreview と、アクセス状態の両方を見る
+function isPreviewNow() {
+  if (isTrialPreview()) return true
+  const access = window.DatavizAccess
+  return !!access && access.state === 'preview'
 }
 
 function getToolHeader() {
@@ -79,11 +87,15 @@ export default function useInitialUrlLoad({
         installHeaderProcessingToasts(header)
         const projectData = await header.loadProject(projectId)
         if (!isActive) return
-        // プレビュー中（未ログイン）はヘッダーが読み込みを止めて null を返し、登録を促すモーダルを出す。
-        // エラー表示は重ねず、何もしない（?projectId= は残すので、ログインして戻れば読み込める）
         if (projectData === null || projectData === undefined) {
-          gatedProjectIdRef.current = projectId
-          return
+          // プレビュー中（未ログイン）はヘッダーが読み込みを止めて null を返し、登録を促すモーダルを出す。
+          // エラー表示は重ねず、何もしない（?projectId= は残すので、ログインして戻れば読み込める）
+          if (isPreviewNow()) {
+            gatedProjectIdRef.current = projectId
+            return
+          }
+          // 会員で null は、読み込めなかった（見つからない等）ということなので、従来どおりエラーを出す
+          throw new Error('project not loaded')
         }
 
         importSerializedProject(projectData)

@@ -171,6 +171,10 @@ function DataLoader({
     setOptionIndexState(samplesOptionIndex)
   }, [isTrialPreview, samplesOptionIndex])
 
+  // 「データを差し替える」で開くタブ。プレビュー中は貼り付けが使えないので、サンプルのタブを開く
+  const replaceOptionIndex =
+    isTrialPreview && samplesOptionIndex >= 0 ? samplesOptionIndex : 0
+
   const reloadRAW = useCallback(() => {
     window.location.replace(window.location.pathname)
   }, [])
@@ -198,6 +202,7 @@ function DataLoader({
             handleStackOperation={handleStackOperation}
             locale={locale}
             reloadRAW={reloadRAW}
+            replaceOptionIndex={replaceOptionIndex}
             separator={separator}
             setDecimalsSeparator={setDecimalsSeparator}
             setLocale={setLocale}

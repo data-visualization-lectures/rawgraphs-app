@@ -7,11 +7,17 @@ import {
 
 const chart = {
   metadata: { id: 'rawgraphs.barchart', name: 'Bar chart' },
-  dimensions: [],
-  visualOptions: {},
+  dimensions: [
+    { id: 'x', name: 'X', validTypes: ['string'], required: true },
+    { id: 'y', name: 'Y', validTypes: ['number'], aggregation: true },
+  ],
+  visualOptions: {
+    width: { type: 'number', label: 'Width', default: 600, group: 'artboard' },
+    colorScale: { type: 'colorScale', label: 'Color', default: {}, group: 'colors' },
+    title: { type: 'text', label: 'Title', default: '', group: 'artboard' },
+  },
 }
 const charts = [chart]
-const chartIds = charts.map((c) => c.metadata.id)
 
 const sampleText = 'name\tvalue\nA\t1\nB\t2'
 
@@ -79,8 +85,52 @@ describe('buildPreviewState', () => {
 describe('validatePreviewState', () => {
   const valid = () => JSON.parse(JSON.stringify(buildPreviewState(baseLoaderState())))
 
+  test('accepts date formats, aggregation and nested option objects', () => {
+    const state = valid()
+    state.dataTypes = {
+      name: { type: 'date', dateFormat: 'YYYY-MM-DD' },
+      value: {
+        type: 'number',
+        locale: 'en-US',
+        decimal: '.',
+        group: ',',
+        numerals: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+      },
+      flag: 'boolean',
+    }
+    state.mapping = {
+      x: { ids: ['a'], value: ['name'], isValid: true, mappedType: 'date' },
+      y: {
+        ids: ['b'],
+        value: ['value'],
+        isValid: true,
+        mappedType: 'number',
+        config: { aggregation: ['sum'] },
+      },
+    }
+    state.visualOptions = {
+      width: 600,
+      title: 'x',
+      colorScale: { scaleType: 'ordinal', userScaleValues: [{ domain: 'a', range: '#fff' }] },
+    }
+    expect(
+      validatePreviewState(state, { charts }).mapping
+    ).toEqual(state.mapping)
+  })
+
+  test('accepts a state saved with an empty mapping and options', () => {
+    const state = { ...valid(), mapping: {}, visualOptions: {} }
+    expect(() => validatePreviewState(state, { charts })).not.toThrow()
+  })
+
+  test('accepts a state with a mapping config that is undefined', () => {
+    const state = valid()
+    state.mapping = { x: { ids: ['a'], value: ['name'], config: undefined } }
+    expect(() => validatePreviewState(state, { charts })).not.toThrow()
+  })
+
   test('accepts a valid state', () => {
-    const state = validatePreviewState(valid(), { chartIds })
+    const state = validatePreviewState(valid(), { charts })
     expect(state.chartId).toBe('rawgraphs.barchart')
     expect(state.sample.catalogId).toBe('rg-bar')
     expect(state.parse.stackDimension).toBeNull()
@@ -96,6 +146,133 @@ describe('validatePreviewState', () => {
     [
       'bad data type',
       (s) => ({ ...s, dataTypes: { name: 1, value: 'number' } }),
+    ],
+    [
+      'unknown data type name',
+      (s) => ({ ...s, dataTypes: { name: 'object', value: 'number' } }),
+    ],
+    [
+      'unknown data type name in an object',
+      (s) => ({ ...s, dataTypes: { name: { type: 'evil' }, value: 'number' } }),
+    ],
+    [
+      'dateFormat on a non-date type',
+      (s) => ({
+        ...s,
+        dataTypes: { name: { type: 'string', dateFormat: 'YYYY' }, value: 'number' },
+      }),
+    ],
+    [
+      'numeral list of the wrong length',
+      (s) => ({
+        ...s,
+        dataTypes: { name: 'string', value: { type: 'number', numerals: ['0'] } },
+      }),
+    ],
+    [
+      'number parsing option on a string type',
+      (s) => ({
+        ...s,
+        dataTypes: { name: { type: 'string', decimal: '.' }, value: 'number' },
+      }),
+    ],
+    [
+      'number parsing option that is not a string',
+      (s) => ({
+        ...s,
+        dataTypes: { name: 'string', value: { type: 'number', group: 1 } },
+      }),
+    ],
+    [
+      'extra key in a data type object',
+      (s) => ({
+        ...s,
+        dataTypes: { name: { type: 'date', dateFormat: 'YYYY', x: 1 }, value: 'number' },
+      }),
+    ],
+    [
+      'mapping key that is not a dimension',
+      (s) => ({ ...s, mapping: { z: { ids: ['a'], value: ['name'] } } }),
+    ],
+    [
+      'mapping with a prototype key',
+      (s) => ({
+        ...s,
+        mapping: JSON.parse('{"__proto__": {"ids": [], "value": []}}'),
+      }),
+    ],
+    [
+      'mapping value that is not an object',
+      (s) => ({ ...s, mapping: { x: 'name' } }),
+    ],
+    [
+      'mapping ids that are not strings',
+      (s) => ({ ...s, mapping: { x: { ids: [1], value: ['name'] } } }),
+    ],
+    [
+      'mapping value with a column that does not exist',
+      (s) => ({ ...s, mapping: { x: { ids: ['a'], value: ['nope'] } } }),
+    ],
+    [
+      'mapping value missing',
+      (s) => ({ ...s, mapping: { x: { ids: ['a'] } } }),
+    ],
+    [
+      'mapping ids and value of different length',
+      (s) => ({ ...s, mapping: { x: { ids: ['a', 'b'], value: ['name'] } } }),
+    ],
+    [
+      'mapping with an unknown key',
+      (s) => ({
+        ...s,
+        mapping: { x: { ids: ['a'], value: ['name'], extra: true } },
+      }),
+    ],
+    [
+      'mapping isValid that is not a boolean',
+      (s) => ({
+        ...s,
+        mapping: { x: { ids: ['a'], value: ['name'], isValid: 'yes' } },
+      }),
+    ],
+    [
+      'mapping mappedType that is not a string',
+      (s) => ({
+        ...s,
+        mapping: { x: { ids: ['a'], value: ['name'], mappedType: {} } },
+      }),
+    ],
+    [
+      'mapping config with an unknown key',
+      (s) => ({
+        ...s,
+        mapping: { y: { ids: ['a'], value: ['value'], config: { foo: [] } } },
+      }),
+    ],
+    [
+      'mapping aggregation that is not an array of strings',
+      (s) => ({
+        ...s,
+        mapping: {
+          y: { ids: ['a'], value: ['value'], config: { aggregation: [1] } },
+        },
+      }),
+    ],
+    [
+      'visualOptions key that is not an option of the chart',
+      (s) => ({ ...s, visualOptions: { width: 600, evil: 1 } }),
+    ],
+    [
+      'visualOptions array value',
+      (s) => ({ ...s, visualOptions: { width: [600] } }),
+    ],
+    [
+      'visualOptions value nested too deeply',
+      (s) => {
+        let deep = 1
+        for (let i = 0; i < 20; i += 1) deep = { a: deep }
+        return { ...s, visualOptions: { colorScale: deep } }
+      },
     ],
     [
       'bad separator',
@@ -116,7 +293,7 @@ describe('validatePreviewState', () => {
     ],
   ])('rejects %s', (_label, mutate) => {
     expect(() =>
-      validatePreviewState(mutate(valid()), { chartIds })
+      validatePreviewState(mutate(valid()), { charts })
     ).toThrow(/Invalid preview state/)
   })
 })
@@ -125,7 +302,7 @@ describe('buildProjectFromSample', () => {
   test('builds a project that rawgraphs-core can deserialize', () => {
     const state = validatePreviewState(
       buildPreviewState(baseLoaderState()),
-      { chartIds }
+      { charts }
     )
     const project = buildProjectFromSample({ text: sampleText, state, chart })
     const restored = deserializeProject(JSON.stringify(project), charts)
@@ -150,7 +327,7 @@ describe('buildProjectFromSample', () => {
           data: { dataTypes: { name: 'string', amount: 'number' } },
         })
       ),
-      { chartIds }
+      { charts }
     )
     expect(() =>
       buildProjectFromSample({ text: sampleText, state, chart })
@@ -169,7 +346,7 @@ describe('buildProjectFromSample', () => {
           },
         })
       ),
-      { chartIds }
+      { charts }
     )
     const project = buildProjectFromSample({ text, state, chart })
     const restored = deserializeProject(JSON.stringify(project), charts)
@@ -192,7 +369,7 @@ describe('buildProjectFromSample', () => {
           separator: ',',
         })
       ),
-      { chartIds }
+      { charts }
     )
     const project = buildProjectFromSample({ text, state, chart })
     expect(project.userInputFormat).toBe('json')
@@ -206,7 +383,7 @@ describe('buildProjectFromSample', () => {
           separator: ',',
         })
       ),
-      { chartIds }
+      { charts }
     )
     const topProject = buildProjectFromSample({
       text: JSON.stringify([{ name: 'B', value: 2 }]),
@@ -219,7 +396,7 @@ describe('buildProjectFromSample', () => {
   test('throws when the chart does not match', () => {
     const state = validatePreviewState(
       buildPreviewState(baseLoaderState()),
-      { chartIds }
+      { charts }
     )
     expect(() =>
       buildProjectFromSample({ text: sampleText, state, chart: null })

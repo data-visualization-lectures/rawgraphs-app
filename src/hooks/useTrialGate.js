@@ -10,6 +10,16 @@ import {
   validatePreviewState,
 } from '../utils/previewState'
 
+// ?projectId= が URL にあるときは、保存したプロジェクトの読み込みを優先する
+// （プレビューの状態の保存・復帰・サンプルの読み込みはしない）
+function hasProjectIdParam() {
+  try {
+    return new URLSearchParams(window.location.search).has('projectId')
+  } catch (_error) {
+    return false
+  }
+}
+
 function getTrialGate() {
   const gate = window.DatavizTrialGate
   return gate && typeof gate.configure === 'function' ? gate : null
@@ -116,6 +126,7 @@ export default function useTrialGate({
     if (!gate) return undefined
 
     const serializeState = () => {
+      if (hasProjectIdParam()) return undefined
       const latest = latestRef.current
       const loader = latest.dataLoader
       return buildPreviewState({
@@ -135,9 +146,10 @@ export default function useTrialGate({
     }
 
     const restoreState = async (rawState, info) => {
+      if (hasProjectIdParam()) return
       const latest = latestRef.current
       const state = validatePreviewState(rawState, {
-        chartIds: latest.charts.map((chart) => chart.metadata?.id),
+        charts: latest.charts,
       })
       let url = state.sample.url ? normalizeSampleDataUrl(state.sample.url) : null
       if (!url) {
@@ -181,6 +193,7 @@ export default function useTrialGate({
       if (!detail || detail.restored !== 'sample_only' || !detail.sampleId) {
         return
       }
+      if (hasProjectIdParam()) return
       const latest = latestRef.current
       const sampleId = detail.sampleId
       latest.showProcessingToast(latest.t('app.processingSample'))

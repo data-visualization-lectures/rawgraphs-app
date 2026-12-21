@@ -51,6 +51,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  delete window.DatavizAccess
+  delete window.DatavizTrialGate
   document.body.innerHTML = ''
   global.fetch = originalFetch
   Object.defineProperty(window, 'customElements', {
@@ -141,6 +143,7 @@ test('keeps data_url loading behavior ahead of projectId loading', async () => {
 })
 
 test('does nothing when loadProject is blocked in preview mode (returns null)', async () => {
+  window.DatavizAccess = { state: 'preview' }
   const loadProject = jest.fn(() => Promise.resolve(null))
   appendHeader(loadProject)
   window.history.pushState({}, '', '/?projectId=project-123&lang=en')
@@ -157,6 +160,66 @@ test('does nothing when loadProject is blocked in preview mode (returns null)', 
   expect(props.setCurrentProjectId).not.toHaveBeenCalled()
   expect(props.showHeaderMessage).not.toHaveBeenCalled()
   expect(window.location.search).toBe('?projectId=project-123&lang=en')
+})
+
+test('also treats DatavizTrialGate.isPreview() as preview mode', async () => {
+  window.DatavizTrialGate = { guard: jest.fn(), isPreview: () => true }
+  const loadProject = jest.fn(() => Promise.resolve(null))
+  appendHeader(loadProject)
+  window.history.pushState({}, '', '/?projectId=project-123')
+  const props = createProps()
+
+  render(<TestComponent {...props} />)
+
+  await act(async () => {
+    await flushAsyncWork()
+  })
+
+  expect(props.showHeaderMessage).not.toHaveBeenCalled()
+  expect(window.location.search).toBe('?projectId=project-123')
+})
+
+test('shows the load error when loadProject returns null for a member', async () => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+  window.DatavizAccess = { state: 'authenticated' }
+  const loadProject = jest.fn(() => Promise.resolve(null))
+  appendHeader(loadProject)
+  window.history.pushState({}, '', '/?projectId=project-123')
+  const props = createProps()
+
+  render(<TestComponent {...props} />)
+
+  await act(async () => {
+    await flushAsyncWork()
+  })
+
+  expect(props.importSerializedProject).not.toHaveBeenCalled()
+  expect(props.setCurrentProjectId).not.toHaveBeenCalled()
+  expect(props.showHeaderMessage).toHaveBeenCalledWith(
+    'app.projectLoadError',
+    'error'
+  )
+  consoleError.mockRestore()
+})
+
+test('shows the load error when loadProject returns null and the library is missing', async () => {
+  const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {})
+  const loadProject = jest.fn(() => Promise.resolve(null))
+  appendHeader(loadProject)
+  window.history.pushState({}, '', '/?projectId=project-123')
+  const props = createProps()
+
+  render(<TestComponent {...props} />)
+
+  await act(async () => {
+    await flushAsyncWork()
+  })
+
+  expect(props.showHeaderMessage).toHaveBeenCalledWith(
+    'app.projectLoadError',
+    'error'
+  )
+  consoleError.mockRestore()
 })
 
 test('removes only projectId after loading a project', async () => {

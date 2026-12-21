@@ -117,3 +117,22 @@ describe('rawgraphs catalog utilities', () => {
     expect(getSampleSeparatorForFormat('csv')).toBe(',')
   })
 })
+
+describe('normalizeCatalogUrl with relative URLs', () => {
+  test('resolves a relative URL against the page URL', () => {
+    const { normalizeCatalogUrl } = require('./rawgraphsCatalog')
+    expect(normalizeCatalogUrl('/data/Bar chart.tsv')).toBe(
+      new URL('/data/Bar%20chart.tsv', window.location.href).href
+    )
+  })
+
+  test('matches a relative catalog URL with the absolute data_url', () => {
+    const {
+      findCatalogEntryForDataUrl,
+    } = require('./rawgraphsCatalog')
+    const absolute = new URL('/data/Bar chart.tsv', window.location.href).href
+    const entries = [{ id: 'a', fileUrl: '/data/Bar chart.tsv' }]
+    expect(findCatalogEntryForDataUrl(entries, absolute)?.id).toBe('a')
+    expect(findCatalogEntryForDataUrl(entries, '/data/Bar%20chart.tsv')?.id).toBe('a')
+  })
+})

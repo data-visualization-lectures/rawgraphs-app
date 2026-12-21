@@ -3,7 +3,7 @@
 // 登録後に restoreState(state) へ渡す。データ本体は保存せず「どのサンプルか＋設定」だけを持ち、
 // 戻ったときにサンプルを取り直して設定を当て直す（データ表の手での編集は戻らない）。
 // restoreState に来る値は localStorage から読んだもので、書き換えられうるので、ここで型と範囲を検証する。
-import { serializeProject } from '@rawgraphs/rawgraphs-core'
+import { getOptionsConfig, serializeProject } from '@rawgraphs/rawgraphs-core'
 import get from 'lodash/get'
 import isPlainObject from 'lodash/isPlainObject'
 import { localeList } from '../constants'
@@ -22,6 +22,11 @@ const MAX_ID_LENGTH = 200
 const MAX_URL_LENGTH = 2000
 const MAX_JSON_PATH_LENGTH = 500
 const MAX_COLUMN_NAME_LENGTH = 1000
+const MAX_MAPPING_ITEMS = 200
+const MAX_OPTION_DEPTH = 8
+const DATA_TYPE_NAMES = ['number', 'string', 'date', 'boolean']
+const MAX_DATE_FORMAT_LENGTH = 100
+const MAX_LOCALE_LENGTH = 35
 
 function isShortString(value, max = MAX_SHORT_STRING_LENGTH) {
   return typeof value === 'string' && value.length <= max
@@ -79,6 +84,43 @@ export function buildPreviewState({
   }
 }
 
+// 列の型。'number' | 'string' | 'date' | 'boolean' の文字列のほか、rawgraphs-core が付けるオブジェクト形式:
+// - 日付: { type: 'date', dateFormat: string }
+// - 数値: { type: 'number', locale?, decimal?, group?, numerals?: string[10] }（数値の読み取り設定）
+function validateDataType(type) {
+  if (typeof type === 'string') return DATA_TYPE_NAMES.includes(type)
+  if (!isPlainObject(type)) return false
+  if (!DATA_TYPE_NAMES.includes(type.type)) return false
+  const allowedKeys = ['type']
+  if (type.type === 'date') allowedKeys.push('dateFormat')
+  if (type.type === 'number') {
+    allowedKeys.push('locale', 'decimal', 'group', 'numerals')
+  }
+  if (Object.keys(type).some((key) => !allowedKeys.includes(key))) return false
+  if (
+    type.dateFormat !== undefined &&
+    !isShortString(type.dateFormat, MAX_DATE_FORMAT_LENGTH)
+  ) {
+    return false
+  }
+  if (type.locale !== undefined && !isShortString(type.locale, MAX_LOCALE_LENGTH)) {
+    return false
+  }
+  if (type.decimal !== undefined && !isShortString(type.decimal)) return false
+  if (type.group !== undefined && !isShortString(type.group)) return false
+  if (
+    type.numerals !== undefined &&
+    !(
+      Array.isArray(type.numerals) &&
+      type.numerals.length === 10 &&
+      type.numerals.every((digit) => isShortString(digit, 4))
+    )
+  ) {
+    return false
+  }
+  return true
+}
+
 function validateDataTypes(value, label) {
   if (!isPlainObject(value)) throw invalid(`${label} is not an object`)
   const columns = Object.keys(value)
@@ -87,18 +129,123 @@ function validateDataTypes(value, label) {
     if (column.length > MAX_COLUMN_NAME_LENGTH) {
       throw invalid(`${label} has a too long column name`)
     }
-    const type = value[column]
-    const ok =
-      typeof type === 'string' ||
-      (isPlainObject(type) && typeof type.type === 'string')
-    if (!ok) throw invalid(`${label}.${column} is not a data type`)
+    if (!validateDataType(value[column])) {
+      throw invalid(`${label}.${column} is not a data type`)
+    }
   })
   return value
 }
 
+function isStringArray(value, max, maxLength) {
+  return (
+    Array.isArray(value) &&
+    value.length <= max &&
+    value.every((item) => typeof item === 'string' && item.length <= maxLength)
+  )
+}
+
+// 割り当て: キーはチャートの次元の id だけ。値は
+// { ids: string[], value: string[]（列名）, isValid?: boolean, mappedType?: string, config?: { aggregation?: string[] } }
+function validateMapping(mapping, chart, dataTypes) {
+  if (!isPlainObject(mapping)) throw invalid('mapping')
+  const dimensionIds = new Set(
+    (chart.dimensions || []).map((dimension) => dimension.id)
+  )
+  const columns = new Set(Object.keys(dataTypes))
+  const result = {}
+  Object.keys(mapping).forEach((dimensionId) => {
+    if (!dimensionIds.has(dimensionId)) {
+      throw invalid(`mapping.${dimensionId} is not a dimension of the chart`)
+    }
+    const item = mapping[dimensionId]
+    const label = `mapping.${dimensionId}`
+    if (!isPlainObject(item)) throw invalid(label)
+    const allowedKeys = ['ids', 'value', 'isValid', 'mappedType', 'config']
+    if (Object.keys(item).some((key) => !allowedKeys.includes(key))) {
+      throw invalid(`${label} has an unknown key`)
+    }
+    if (!isStringArray(item.ids, MAX_MAPPING_ITEMS, MAX_ID_LENGTH)) {
+      throw invalid(`${label}.ids`)
+    }
+    if (
+      !isStringArray(item.value, MAX_MAPPING_ITEMS, MAX_COLUMN_NAME_LENGTH) ||
+      !item.value.every((column) => columns.has(column))
+    ) {
+      throw invalid(`${label}.value`)
+    }
+    if (item.value.length !== item.ids.length) {
+      throw invalid(`${label}.ids and value differ in length`)
+    }
+    if (item.isValid !== undefined && typeof item.isValid !== 'boolean') {
+      throw invalid(`${label}.isValid`)
+    }
+    if (
+      item.mappedType !== undefined &&
+      !isShortString(item.mappedType, MAX_ID_LENGTH)
+    ) {
+      throw invalid(`${label}.mappedType`)
+    }
+    if (item.config !== undefined) {
+      if (
+        !isPlainObject(item.config) ||
+        Object.keys(item.config).some((key) => key !== 'aggregation')
+      ) {
+        throw invalid(`${label}.config`)
+      }
+      if (
+        item.config.aggregation !== undefined &&
+        !isStringArray(
+          item.config.aggregation,
+          MAX_MAPPING_ITEMS,
+          MAX_SHORT_STRING_LENGTH * 4
+        )
+      ) {
+        throw invalid(`${label}.config.aggregation`)
+      }
+    }
+    result[dimensionId] = item
+  })
+  return result
+}
+
+function isOptionValue(value, depth) {
+  if (
+    value === null ||
+    ['string', 'number', 'boolean'].includes(typeof value)
+  ) {
+    return typeof value !== 'number' || Number.isFinite(value)
+  }
+  if (depth >= MAX_OPTION_DEPTH) return false
+  // 入れ子の中では、色の一覧などの配列も許す
+  if (Array.isArray(value)) {
+    return value.length <= 1000 && value.every((v) => isOptionValue(v, depth + 1))
+  }
+  if (isPlainObject(value)) {
+    return Object.keys(value).every((key) => isOptionValue(value[key], depth + 1))
+  }
+  return false
+}
+
+// 見た目の設定: キーはチャートの visualOptions（getOptionsConfig）にあるものだけ。
+// 値はプリミティブか plain object だけ
+function validateVisualOptions(visualOptions, chart) {
+  if (!isPlainObject(visualOptions)) throw invalid('visualOptions')
+  const allowed = getOptionsConfig(chart.visualOptions)
+  Object.keys(visualOptions).forEach((key) => {
+    if (!Object.prototype.hasOwnProperty.call(allowed, key)) {
+      throw invalid(`visualOptions.${key} is not an option of the chart`)
+    }
+    const value = visualOptions[key]
+    if (Array.isArray(value) || !isOptionValue(value, 0)) {
+      throw invalid(`visualOptions.${key}`)
+    }
+  })
+  return visualOptions
+}
+
 // 型と範囲を検証し、使う値だけを取り出して返す。おかしければ例外を投げる。
-// chartIds: 存在するチャートの ID の一覧
-export function validatePreviewState(state, { chartIds }) {
+// charts: 存在するチャートの一覧（ID・次元・見た目の設定の照合に使う）
+export function validatePreviewState(state, { charts }) {
   if (!isPlainObject(state)) throw invalid('not an object')
   if (state.v !== PREVIEW_STATE_VERSION) throw invalid('unknown version')
 
@@ -171,11 +318,13 @@ export function validatePreviewState(state, { chartIds }) {
 
   const dataTypes = validateDataTypes(state.dataTypes, 'dataTypes')
 
-  if (typeof state.chartId !== 'string' || !chartIds.includes(state.chartId)) {
-    throw invalid('unknown chart')
-  }
-  if (!isPlainObject(state.mapping)) throw invalid('mapping')
-  if (!isPlainObject(state.visualOptions)) throw invalid('visualOptions')
+  const chart =
+    typeof state.chartId === 'string'
+      ? (charts || []).find((item) => item?.metadata?.id === state.chartId)
+      : undefined
+  if (!chart) throw invalid('unknown chart')
+  const mapping = validateMapping(state.mapping, chart, dataTypes)
+  const visualOptions = validateVisualOptions(state.visualOptions, chart)
 
   return {
     sample: {
@@ -196,8 +345,8 @@ export function validatePreviewState(state, { chartIds }) {
     },
     dataTypes,
     chartId: state.chartId,
-    mapping: state.mapping,
-    visualOptions: state.visualOptions,
+    mapping,
+    visualOptions,
   }
 }
 
