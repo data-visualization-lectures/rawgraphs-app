@@ -41,3 +41,7 @@ http://localhost:9000/?auth_debug
 
 Netlifyへデプロイされます。設定済み。
 
+- 本番の rawgraphs.dataviz.jp は、Netlify サイト「rawgraphs-app-db」（rawgraphs-app-db.netlify.app）が配信しています。
+- PR の Deploy Preview を出すのは、別の Netlify サイト「rawgraphs-app」です。こちらで Published になっても本番には出ません。
+- master にマージした後は、rawgraphs.dataviz.jp で新しい版が出ていることを確認してください。出ていなければ、rawgraphs-app-db の Deploys で「Trigger deploy」→「Deploy site」を実行します。
+
