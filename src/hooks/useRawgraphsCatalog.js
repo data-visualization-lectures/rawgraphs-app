@@ -1,5 +1,7 @@
 import { useCallback, useRef } from 'react'
 import {
+  findCatalogEntryById,
+  findCatalogEntryForDataUrl,
   getCompatibleToolsForDataUrl,
   getRawgraphsCatalogUrl,
 } from '../utils/rawgraphsCatalog'
@@ -26,8 +28,26 @@ export default function useRawgraphsCatalog() {
     [getCatalogEntries]
   )
 
+  const resolveCatalogEntryForDataUrl = useCallback(
+    async (dataUrl) => {
+      const entries = await getCatalogEntries()
+      return findCatalogEntryForDataUrl(entries, dataUrl) || null
+    },
+    [getCatalogEntries]
+  )
+
+  const resolveCatalogEntryById = useCallback(
+    async (catalogId) => {
+      const entries = await getCatalogEntries()
+      return findCatalogEntryById(entries, catalogId) || null
+    },
+    [getCatalogEntries]
+  )
+
   return {
     getCatalogEntries,
     resolveCompatibleToolsForDataUrl,
+    resolveCatalogEntryForDataUrl,
+    resolveCatalogEntryById,
   }
 }

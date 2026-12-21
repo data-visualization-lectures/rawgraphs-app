@@ -1,5 +1,5 @@
 import { get } from 'lodash'
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Col, Row } from 'react-bootstrap'
 import { useTranslation } from 'react-i18next'
 import {
@@ -23,6 +23,7 @@ import DataLoaderMainContent from './DataLoaderMainContent'
 import DataLoaderOptionList from './DataLoaderOptionList'
 import ParsingErrorMessage from './ParsingErrorMessage'
 import SparqlFetch from './loaders/SparqlFetch'
+import { useIsTrialPreview } from '../../hooks/useTrialGate'
 
 function DataLoader({
   userInput,
@@ -149,8 +150,30 @@ function DataLoader({
       allowedForReplace: false,
     },
   ]
-  const [optionIndex, setOptionIndex] = useState(0)
+  const [optionIndex, setOptionIndexState] = useState(0)
   const selectedOption = options[optionIndex]
+
+  // プレビュー中（未ログインでサンプルを試す）は、使えるのがサンプルだけなので、最初はサンプルのタブを開く。
+  // 利用者がタブを選んだあとは切り替えない。会員は今までどおり貼り付けのタブから始まる
+  const isTrialPreview = useIsTrialPreview()
+  const optionChosenRef = useRef(false)
+  const setOptionIndex = useCallback((index) => {
+    optionChosenRef.current = true
+    setOptionIndexState(index)
+  }, [])
+  const samplesOptionIndex = options.findIndex(
+    (option) => option.id === 'samples'
+  )
+  useEffect(() => {
+    if (!isTrialPreview || optionChosenRef.current || samplesOptionIndex < 0) {
+      return
+    }
+    setOptionIndexState(samplesOptionIndex)
+  }, [isTrialPreview, samplesOptionIndex])
+
+  // 「データを差し替える」で開くタブ。プレビュー中は貼り付けが使えないので、サンプルのタブを開く
+  const replaceOptionIndex =
+    isTrialPreview && samplesOptionIndex >= 0 ? samplesOptionIndex : 0
 
   const reloadRAW = useCallback(() => {
     window.location.replace(window.location.pathname)
@@ -179,6 +202,7 @@ function DataLoader({
             handleStackOperation={handleStackOperation}
             locale={locale}
             reloadRAW={reloadRAW}
+            replaceOptionIndex={replaceOptionIndex}
             separator={separator}
             setDecimalsSeparator={setDecimalsSeparator}
             setLocale={setLocale}

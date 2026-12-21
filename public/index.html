@@ -55,6 +55,13 @@
 <!-- Supabase & Global Auth Header -->
 <script src="https://app.dataviz.jp/lib/dataviz-locale.js"></script>
 <script src="https://app.dataviz.jp/lib/supabase.js"></script>
+<!-- プレビューモード（未ログインでもサンプルデータで試せる状態）の宣言。auth client より前に置く。
+     宣言だけでは本番の動きは変わらない（共通ライブラリの許可リスト DV_ANON_PREVIEW_HOSTS に足したときに有効になる） -->
+<script>
+  window.DATAVIZ_HEADER_CONFIG = Object.assign({}, window.DATAVIZ_HEADER_CONFIG, {
+    anonymousPreview: { toolId: 'rawgraphs', version: 1 },
+  });
+</script>
 <script src="https://app.dataviz.jp/lib/dataviz-auth-client.js"></script>
 <script src="https://id.data-viz-lectures.com/lib/dataviz-tool-header.js" defer></script>
 </body>
